@@ -74,3 +74,19 @@ def test_zero_promo_length(valid_config_dict: dict) -> None:
     d["promo_code_length"] = 0
     with pytest.raises(ValueError, match="promo_code_length"):
         validate_and_build_config(d)
+
+
+def test_invalid_extra_lines_alignment(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["pdf_style"] = {
+        "extra_lines_alignment": "justify",
+    }
+    with pytest.raises(ValueError, match="extra_lines_alignment"):
+        validate_and_build_config(d)
+
+
+def test_extra_lines_alignment_center(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["pdf_style"] = {"extra_lines_alignment": "center"}
+    cfg = validate_and_build_config(d)
+    assert cfg.pdf_style.extra_lines_alignment == "center"

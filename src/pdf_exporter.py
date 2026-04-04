@@ -1,4 +1,4 @@
-"""Генерация PDF купонов через ReportLab (A4, 2 купона на страницу)."""
+"""Генерация PDF купонов через ReportLab (A4, 2 купона на страницу, макет флаера)."""
 
 from __future__ import annotations
 
@@ -9,25 +9,33 @@ from typing import Callable
 
 import qrcode
 from PIL import Image as PILImage
+from reportlab.lib import colors
+from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_RIGHT
 from reportlab.lib.pagesizes import A4
+from reportlab.lib.styles import ParagraphStyle
 from reportlab.lib.utils import ImageReader
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+from reportlab.platypus import Paragraph
 
 from src.image_loader import ScaledImage, compute_scaled_dimensions, load_coupon_center_image
-from src.layout import (
-    PageGeometry,
-    compute_coupon_slots_on_page,
-    compute_lower_section_layout,
-    compute_section_width,
-    split_coupon_vertical_blocks,
-)
-from src.models import AppConfig, Coupon
+from src.layout import PageGeometry, compute_coupon_slots_on_page
+from src.models import AppConfig, Coupon, PdfStyleConfig
 from src.qr_builder import build_qr_payload
-from src.utils import mm_to_pt
+from src.utils import hex_to_rgb01, mm_to_pt
 
 logger = logging.getLogger(__name__)
+
+
+def _terms_alignment_constant(alignment: str):
+    """ReportLab TA_* для pdf_style.extra_lines_alignment."""
+    m = {
+        "left": TA_LEFT,
+        "right": TA_RIGHT,
+        "center": TA_CENTER,
+    }
+    return m[alignment]
 
 
 def register_pdf_fonts(config: AppConfig) -> None:
@@ -56,7 +64,57 @@ def register_pdf_fonts(config: AppConfig) -> None:
     )
 
 
-def _make_qr_image(payload: str, box_size: int, border: int) -> PILImage.Image:
+def _xml_escape(s: str) -> str:
+    return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+
+
+def _parse_bold_segments(line: str) -> list[tuple[str, bool]]:
+    """Разбор строки с фрагментами **жирный**."""
+    if "**" not in line:
+        return [(line, False)]
+    out: list[tuple[str, bool]] = []
+    bold = False
+    i = 0
+    n = len(line)
+    while i < n:
+        if line.startswith("**", i):
+            bold = not bold
+            i += 2
+            continue
+        j = i
+        while j < n and not line.startswith("**", j):
+            j += 1
+        if j > i:
+            out.append((line[i:j], bold))
+        i = j
+    return out if out else [("", False)]
+
+
+def _build_terms_paragraph_xml(
+    lines: list[str],
+    style_cfg: PdfStyleConfig,
+    reg_name: str,
+    bold_name: str,
+    coupon_id: str,
+) -> str:
+    parts: list[str] = []
+    for line in lines:
+        if style_cfg.terms_markdown_bold:
+            segs = _parse_bold_segments(line)
+            row = "".join(
+                f'<font name="{bold_name}">{_xml_escape(t)}</font>'
+                if b
+                else f'<font name="{reg_name}">{_xml_escape(t)}</font>'
+                for t, b in segs
+            )
+        else:
+            row = f'<font name="{reg_name}">{_xml_escape(line)}</font>'
+        parts.append(row + "<br/>")
+    parts.append(f'<font name="{reg_name}"><br/>ID купона: {_xml_escape(coupon_id)}</font>')
+    return "".join(parts)
+
+
+def _make_qr_image_bw(payload: str, box_size: int, border: int) -> PILImage.Image:
     qr = qrcode.QRCode(
         version=None,
         error_correction=qrcode.constants.ERROR_CORRECT_M,
@@ -65,31 +123,38 @@ def _make_qr_image(payload: str, box_size: int, border: int) -> PILImage.Image:
     )
     qr.add_data(payload)
     qr.make(fit=True)
-    img = qr.make_image(fill_color="black", back_color="white").convert("RGB")
-    return img
+    return qr.make_image(fill_color="black", back_color="white").convert("RGB")
 
 
-def _estimate_upper_block_mm(config: AppConfig) -> float:
-    """Грубая оценка высоты верхнего текстового блока (мм)."""
-    line_h = 4.5
-    n_extra = len(config.extra_lines)
-    return (
-        config.pdf_coupon_title_font_size * 0.45
-        + config.pdf_brand_font_size * 0.45
-        + line_h
-        + n_extra * line_h
-        + 5.0
-        + 6.0
+def _make_qr_image_accent(
+    payload: str,
+    box_size: int,
+    border: int,
+    accent_hex: str,
+) -> PILImage.Image:
+    """QR в цвете бренда (оранжевый на белом)."""
+    h = accent_hex.strip().lstrip("#")
+    fill_rgb = (int(h[0:2], 16), int(h[2:4], 16), int(h[4:6], 16))
+    qr = qrcode.QRCode(
+        version=None,
+        error_correction=qrcode.constants.ERROR_CORRECT_M,
+        box_size=box_size,
+        border=border,
     )
+    qr.add_data(payload)
+    qr.make(fit=True)
+    return qr.make_image(fill_color=fill_rgb, back_color="white").convert("RGB")
 
 
-def _estimate_lower_block_mm(config: AppConfig, promo_sample: str) -> float:
-    """Высота нижнего блока с секциями (мм)."""
-    inner_w = 210.0 - 2 * config.page_margin_mm - 2 * config.inner_padding_mm
-    sw = compute_section_width(inner_w, 10)
-    layout = config.layout
-    sec = compute_lower_section_layout(sw, 40.0, layout, promo_sample)
-    return max(28.0, sec.qr_size_mm + layout.qr_bottom_offset_mm + layout.section_top_gap_mm + 2.0)
+def _resolve_header_left_image_path(config: AppConfig) -> Path | None:
+    st = config.pdf_style
+    if st.header_logo_image_path and Path(st.header_logo_image_path).is_file():
+        return Path(st.header_logo_image_path)
+    if st.header_use_coupon_image_left and config.coupon_image.enabled:
+        p = Path(config.coupon_image.file_path)
+        if p.is_file():
+            return p
+    return None
 
 
 def draw_single_coupon(
@@ -100,119 +165,206 @@ def draw_single_coupon(
     slot_bottom_mm: float,
     slot_width_mm: float,
     slot_height_mm: float,
-    center_image: ScaledImage | None,
+    header_left_image: ScaledImage | None,
 ) -> None:
     """
-    Нарисовать один купон: сверху вниз — верхний блок (текст), центр (картинка), низ (QR).
+    Макет: шапка 3 колонки (лого | название | крупный QR), блок условий, 10 отрывных колонок.
 
-    Координаты: origin страницы — левый нижний угол, Y вверх.
+    Координаты: origin — левый нижний угол страницы, Y вверх.
     """
     pad = config.inner_padding_mm
     inner_w = slot_width_mm - 2 * pad
     inner_h = slot_height_mm - 2 * pad
     base_x = slot_left_mm + pad
     base_y = slot_bottom_mm + pad
-
-    promo_sample = coupon.promo_codes[0] if coupon.promo_codes else config.promo_code_prefix + "X"
-    upper_mm = _estimate_upper_block_mm(config)
-    lower_mm = _estimate_lower_block_mm(config, promo_sample)
-    blocks = split_coupon_vertical_blocks(inner_h, upper_mm, lower_mm)
-
-    lower_bottom = base_y
-    lower_top = base_y + blocks.lower_mm
-    center_top = lower_top + blocks.center_mm
     inner_top = base_y + inner_h
 
-    bold = config.fonts.bold_font_name
+    st = config.pdf_style
     reg = config.fonts.regular_font_name
+    bold = config.fonts.bold_font_name
+    accent = hex_to_rgb01(st.accent_color_hex)
 
-    cx = base_x + inner_w / 2.0
-    ty = inner_top - 4.0
-    cnv.setFillColorRGB(0, 0, 0)
-    cnv.setFont(bold, config.pdf_coupon_title_font_size)
-    cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(ty), config.product_name)
-    ty -= config.pdf_coupon_title_font_size * 0.45 + 2.0
-    cnv.setFont(reg, config.pdf_brand_font_size)
-    cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(ty), config.brand_name)
-    ty -= config.pdf_brand_font_size * 0.45 + 2.0
-    cnv.setFont(bold, 11)
-    cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(ty), config.subtitle)
-    ty -= 5.0
-    cnv.setFont(reg, 9)
-    for line in config.extra_lines:
-        cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(ty), line)
-        ty -= 4.5
-    ty -= 2.0
-    cnv.setFont(reg, 9)
-    cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(ty), f"ID: {coupon.coupon_id}")
+    header_h = inner_h * st.header_height_ratio
+    terms_h = inner_h * st.terms_height_ratio
+    tear_h = inner_h - header_h - terms_h
 
-    if config.coupon_image.enabled and center_image is not None:
-        max_w = min(config.coupon_image.max_width_mm, inner_w)
-        max_h = min(config.coupon_image.max_height_mm, blocks.center_mm)
-        iw, ih = center_image.image.size
-        dw_mm, dh_mm = compute_scaled_dimensions(iw, ih, max_w, max_h)
-        cx_img = base_x + inner_w / 2.0
-        cy_bottom = lower_top + (blocks.center_mm - dh_mm) / 2.0
-        img_reader = ImageReader(center_image.image)
+    header_bottom = base_y + tear_h + terms_h
+    terms_bottom = base_y + tear_h
+
+    col_left_w = inner_w * 0.22
+    col_mid_w = inner_w * 0.56
+    col_right_w = inner_w * 0.22
+    x_left = base_x
+    x_mid = base_x + col_left_w
+    x_right = base_x + col_left_w + col_mid_w
+
+    header_mid_y = (header_bottom + inner_top) / 2.0
+
+    first_code = coupon.promo_codes[0] if coupon.promo_codes else config.promo_code_prefix + "X"
+    header_payload = build_qr_payload(config, coupon, first_code)
+    if config.add_qr:
+        if st.header_qr_accent_color:
+            pil_h = _make_qr_image_accent(
+                header_payload,
+                max(2, config.qr_box_size),
+                config.qr_border,
+                st.accent_color_hex,
+            )
+        else:
+            pil_h = _make_qr_image_bw(
+                header_payload,
+                max(2, config.qr_box_size),
+                config.qr_border,
+            )
+        bio = io.BytesIO()
+        pil_h.save(bio, format="PNG")
+        bio.seek(0)
+        hq_mm = min(st.header_qr_size_mm, col_right_w - 2.0, header_h - 4.0)
+        hq_pt = mm_to_pt(hq_mm)
+        rx = x_right + (col_right_w - hq_mm) / 2.0
+        ry = header_mid_y - hq_mm / 2.0
         cnv.drawImage(
-            img_reader,
-            mm_to_pt(cx_img - dw_mm / 2.0),
-            mm_to_pt(cy_bottom),
+            ImageReader(bio),
+            mm_to_pt(rx),
+            mm_to_pt(ry),
+            width=hq_pt,
+            height=hq_pt,
+            preserveAspectRatio=True,
+            mask="auto",
+        )
+
+    img_path = _resolve_header_left_image_path(config)
+    if header_left_image is not None and img_path is not None:
+        iw, ih = header_left_image.image.size
+        max_w = min(st.header_logo_max_width_mm, col_left_w - 2.0)
+        max_h = min(header_h - 4.0, st.header_logo_max_width_mm * 1.2)
+        dw_mm, dh_mm = compute_scaled_dimensions(iw, ih, max_w, max_h)
+        lx = x_left + (col_left_w - dw_mm) / 2.0
+        ly = header_mid_y - dh_mm / 2.0
+        cnv.drawImage(
+            ImageReader(header_left_image.image),
+            mm_to_pt(lx),
+            mm_to_pt(ly),
             width=mm_to_pt(dw_mm),
             height=mm_to_pt(dh_mm),
             preserveAspectRatio=True,
             mask="auto",
         )
+    else:
+        cnv.setFillColorRGB(*accent)
+        cnv.setFont(bold, st.header_logo_font_size)
+        tw_pt = pdfmetrics.stringWidth(st.header_logo_text, bold, st.header_logo_font_size)
+        lx_pt = mm_to_pt(x_left) + (mm_to_pt(col_left_w) - tw_pt) / 2.0
+        ly_pt = mm_to_pt(header_mid_y) - st.header_logo_font_size * 0.35
+        cnv.drawString(lx_pt, ly_pt, st.header_logo_text)
 
-    section_w = compute_section_width(inner_w, 10)
-    for idx, code in enumerate(coupon.promo_codes):
-        x0 = base_x + idx * section_w
-        sl = compute_lower_section_layout(section_w, blocks.lower_mm, config.layout, code)
-        qr_size_pt = mm_to_pt(sl.qr_size_mm)
-        qx = x0 + sl.qr_left_mm
-        qr_bottom_y_abs = lower_bottom + sl.qr_bottom_y_mm
+    cnv.setFillColorRGB(*accent)
+    cnv.setFont(bold, st.header_product_font_size)
+    title = config.product_name
+    cnv.drawCentredString(mm_to_pt(x_mid + col_mid_w / 2.0), mm_to_pt(header_mid_y + 5.0), title)
+    sub = config.subtitle.strip() if config.subtitle else config.brand_name
+    cnv.setFont(reg, st.header_subtitle_font_size)
+    cnv.drawCentredString(mm_to_pt(x_mid + col_mid_w / 2.0), mm_to_pt(header_mid_y - 3.0), sub)
+
+    terms_xml = _build_terms_paragraph_xml(config.extra_lines, st, reg, bold, coupon.coupon_id)
+    pstyle = ParagraphStyle(
+        name="terms",
+        fontName=reg,
+        fontSize=st.terms_font_size,
+        leading=st.terms_leading_pt,
+        alignment=_terms_alignment_constant(st.extra_lines_alignment),
+        textColor=colors.black,
+    )
+    para = Paragraph(terms_xml, pstyle)
+    avail_w = mm_to_pt(inner_w - 2 * st.terms_left_pad_mm)
+    avail_h = mm_to_pt(max(8.0, terms_h - 2.0))
+    _w, ph = para.wrap(avail_w, avail_h)
+    y_para_bottom = mm_to_pt(terms_bottom + 1.0)
+    para.drawOn(cnv, mm_to_pt(base_x + st.terms_left_pad_mm), y_para_bottom)
+
+    section_w = inner_w / 10.0
+    h_orange = st.tear_orange_bar_mm
+    margin = 1.0
+    qr_box = st.tear_qr_box_size
+
+    for i in range(10):
+        code = coupon.promo_codes[i]
+        x0 = base_x + i * section_w
+        x1 = x0 + section_w
+        cx = (x0 + x1) / 2.0
+
+        qr_mm = min(
+            config.layout.qr_max_size_mm,
+            section_w - 2 * margin,
+            tear_h - h_orange - 12.0,
+        )
+        qr_mm = max(8.0, qr_mm)
+        qr_top = terms_bottom - margin
+        qr_bottom = qr_top - qr_mm
+
+        y_orange_top = base_y + h_orange
+
+        cnv.setFillColorRGB(*accent)
+        cnv.rect(
+            mm_to_pt(x0 + 0.2),
+            mm_to_pt(base_y),
+            mm_to_pt(section_w - 0.4),
+            mm_to_pt(h_orange),
+            stroke=0,
+            fill=1,
+        )
+
+        cnv.setFillColorRGB(0, 0, 0)
+        cnv.setFont(reg, st.tear_promo_font_size)
+        pw_pt = pdfmetrics.stringWidth(code, reg, st.tear_promo_font_size)
+        y_mid_mm = (y_orange_top + qr_bottom) / 2.0
+        cx_pt = mm_to_pt(cx)
+        y_c_pt = mm_to_pt(y_mid_mm)
+        cnv.saveState()
+        cnv.translate(cx_pt, y_c_pt)
+        cnv.rotate(90)
+        cnv.drawString(-pw_pt / 2.0, 0, code)
+        cnv.restoreState()
+
         if config.add_qr:
             payload = build_qr_payload(config, coupon, code)
-            pil = _make_qr_image(payload, config.qr_box_size, config.qr_border)
+            pil = _make_qr_image_bw(payload, qr_box, config.qr_border)
             bio = io.BytesIO()
             pil.save(bio, format="PNG")
             bio.seek(0)
+            qx = cx - qr_mm / 2.0
             cnv.drawImage(
                 ImageReader(bio),
                 mm_to_pt(qx),
-                mm_to_pt(qr_bottom_y_abs),
-                width=qr_size_pt,
-                height=qr_size_pt,
+                mm_to_pt(qr_bottom),
+                width=mm_to_pt(qr_mm),
+                height=mm_to_pt(qr_mm),
                 preserveAspectRatio=True,
                 mask="auto",
             )
-        cnv.setFont(reg, sl.promo_font_size_pt)
-        tx = x0 + sl.text_anchor_x_mm
-        ty_text = lower_bottom + sl.text_baseline_y_mm
+
         cnv.saveState()
-        if sl.text_rotation == 90:
-            cnv.translate(mm_to_pt(tx), mm_to_pt(ty_text))
-            cnv.rotate(90)
-            cnv.drawRightString(0, 0, code)
-        else:
-            cnv.drawCentredString(mm_to_pt(tx), mm_to_pt(ty_text), code)
+        cnv.setStrokeColorRGB(0.33, 0.33, 0.33)
+        cnv.setLineWidth(0.22)
+        cnv.setDash(0.7, 1.1)
+        cnv.rect(
+            mm_to_pt(x0),
+            mm_to_pt(base_y),
+            mm_to_pt(section_w),
+            mm_to_pt(tear_h),
+            stroke=1,
+            fill=0,
+        )
         cnv.restoreState()
-        if idx < 9:
-            cnv.setStrokeColorRGB(0.6, 0.6, 0.6)
-            cnv.setLineWidth(0.3)
-            cnv.line(
-                mm_to_pt(x0 + section_w),
-                mm_to_pt(lower_bottom),
-                mm_to_pt(x0 + section_w),
-                mm_to_pt(lower_top),
-            )
-    cnv.setDash(3, 2)
-    cnv.setStrokeColorRGB(0.4, 0.4, 0.4)
+
+    cnv.setStrokeColorRGB(0.35, 0.35, 0.35)
+    cnv.setLineWidth(0.3)
+    cnv.setDash(4, 3)
     cnv.line(
         mm_to_pt(slot_left_mm),
-        mm_to_pt(slot_bottom_mm + 2),
+        mm_to_pt(slot_bottom_mm + 1.5),
         mm_to_pt(slot_left_mm + slot_width_mm),
-        mm_to_pt(slot_bottom_mm + 2),
+        mm_to_pt(slot_bottom_mm + 1.5),
     )
     cnv.setDash()
 
@@ -223,27 +375,25 @@ def build_coupons_pdf(
     output_path: Path,
     image_loader: Callable[[], ScaledImage | None] | None = None,
 ) -> None:
-    """
-    Собрать PDF со всеми купонами.
-
-    image_loader: опционально функция без аргументов, возвращающая ScaledImage или None.
-    """
+    """Собрать PDF со всеми купонами."""
     logger.info("Создание PDF: %s", output_path)
     register_pdf_fonts(config)
 
     def default_image() -> ScaledImage | None:
-        if not config.coupon_image.enabled:
+        path = _resolve_header_left_image_path(config)
+        if path is None:
             return None
-        p = Path(config.coupon_image.file_path)
         return load_coupon_center_image(
-            p,
-            config.coupon_image.max_width_mm,
-            config.coupon_image.max_height_mm,
+            path,
+            config.pdf_style.header_logo_max_width_mm,
+            config.coupon_image.max_height_mm
+            if config.coupon_image.enabled
+            else 35.0,
             config.coupon_image.missing_file_behavior,  # type: ignore[arg-type]
         )
 
     loader = image_loader if image_loader is not None else default_image
-    center_img = loader()
+    header_img = loader()
 
     page = PageGeometry()
     slots = compute_coupon_slots_on_page(page, config.page_margin_mm, config.coupon_gap_mm)
@@ -261,7 +411,7 @@ def build_coupons_pdf(
                 slots.lower_slot_bottom_mm,
                 slots.coupon_width_mm,
                 slots.coupon_height_mm,
-                center_img,
+                header_img,
             )
             draw_single_coupon(
                 cnv,
@@ -271,7 +421,7 @@ def build_coupons_pdf(
                 slots.upper_slot_bottom_mm,
                 slots.coupon_width_mm,
                 slots.coupon_height_mm,
-                center_img,
+                header_img,
             )
             cnv.showPage()
             pair = []
@@ -284,7 +434,7 @@ def build_coupons_pdf(
             slots.lower_slot_bottom_mm,
             slots.coupon_width_mm,
             slots.coupon_height_mm,
-            center_img,
+            header_img,
         )
         cnv.showPage()
 

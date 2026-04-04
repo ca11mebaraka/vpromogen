@@ -12,6 +12,7 @@ from src.models import (
     CouponImageConfig,
     FontConfig,
     LayoutConfig,
+    PdfStyleConfig,
     QRContentConfig,
 )
 
@@ -95,6 +96,69 @@ def _parse_layout(raw: dict[str, Any]) -> LayoutConfig:
     )
 
 
+def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
+    """Параметры внешнего вида PDF; неполный JSON дополняется значениями по умолчанию."""
+    d: dict[str, Any] = dict(raw) if raw else {}
+    defaults: dict[str, Any] = {
+        "accent_color_hex": "#F27221",
+        "red_color_hex": "#FF0000",
+        "header_height_ratio": 0.30,
+        "terms_height_ratio": 0.26,
+        "header_logo_text": "Sj",
+        "header_logo_font_size": 40.0,
+        "header_logo_max_width_mm": 48.0,
+        "header_product_font_size": 17.0,
+        "header_subtitle_font_size": 13.0,
+        "header_qr_size_mm": 52.0,
+        "header_qr_accent_color": True,
+        "header_logo_image_path": "",
+        "header_use_coupon_image_left": False,
+        "terms_font_size": 8.0,
+        "terms_leading_pt": 10.0,
+        "terms_left_pad_mm": 1.5,
+        "extra_lines_alignment": "left",
+        "terms_markdown_bold": True,
+        "tear_orange_bar_mm": 4.5,
+        "tear_promo_font_size": 6.5,
+        "tear_qr_box_size": 3,
+    }
+    for k, v in defaults.items():
+        if k not in d:
+            d[k] = v
+    hr = float(d["header_height_ratio"])
+    tr = float(d["terms_height_ratio"])
+    if hr <= 0 or tr <= 0 or hr + tr >= 1.0:
+        raise ValueError("pdf_style: header_height_ratio + terms_height_ratio должны быть < 1, каждый > 0.")
+    align = str(d["extra_lines_alignment"]).lower().strip()
+    if align not in ("left", "right", "center"):
+        raise ValueError(
+            "pdf_style.extra_lines_alignment: допустимо только left, right или center."
+        )
+    return PdfStyleConfig(
+        accent_color_hex=str(d["accent_color_hex"]),
+        red_color_hex=str(d["red_color_hex"]),
+        header_height_ratio=hr,
+        terms_height_ratio=tr,
+        header_logo_text=str(d["header_logo_text"]),
+        header_logo_font_size=float(d["header_logo_font_size"]),
+        header_logo_max_width_mm=float(d["header_logo_max_width_mm"]),
+        header_product_font_size=float(d["header_product_font_size"]),
+        header_subtitle_font_size=float(d["header_subtitle_font_size"]),
+        header_qr_size_mm=float(d["header_qr_size_mm"]),
+        header_qr_accent_color=bool(d["header_qr_accent_color"]),
+        header_logo_image_path=str(d["header_logo_image_path"]),
+        header_use_coupon_image_left=bool(d["header_use_coupon_image_left"]),
+        terms_font_size=float(d["terms_font_size"]),
+        terms_leading_pt=float(d["terms_leading_pt"]),
+        terms_left_pad_mm=float(d["terms_left_pad_mm"]),
+        extra_lines_alignment=align,
+        terms_markdown_bold=bool(d["terms_markdown_bold"]),
+        tear_orange_bar_mm=float(d["tear_orange_bar_mm"]),
+        tear_promo_font_size=float(d["tear_promo_font_size"]),
+        tear_qr_box_size=int(d["tear_qr_box_size"]),
+    )
+
+
 def _parse_coupon_image(raw: dict[str, Any]) -> CouponImageConfig:
     keys = (
         "enabled",
@@ -141,6 +205,7 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
     qr_content = _parse_qr_content(data["qr_content"])
     layout = _parse_layout(data["layout"])
     coupon_image = _parse_coupon_image(data["coupon_image"])
+    pdf_style = _parse_pdf_style(data.get("pdf_style"))
     return AppConfig(
         product_name=str(data["product_name"]),
         brand_name=str(data["brand_name"]),
@@ -169,6 +234,7 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
         qr_content=qr_content,
         layout=layout,
         coupon_image=coupon_image,
+        pdf_style=pdf_style,
     )
 
 

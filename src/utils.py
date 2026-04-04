@@ -72,3 +72,16 @@ def clamp_positive(value: float, minimum: float = 1e-6) -> float:
 def ceil_int(value: float) -> int:
     """Безопасное округление вверх."""
     return int(math.ceil(value))
+
+
+def hex_to_rgb01(hex_color: str) -> tuple[float, float, float]:
+    """#RRGGBB → компоненты 0..1 для ReportLab."""
+    h = hex_color.strip()
+    if h.startswith("#"):
+        h = h[1:]
+    if len(h) != 6:
+        raise ValueError(f"Ожидается #RRGGBB, получено: {hex_color!r}")
+    r = int(h[0:2], 16) / 255.0
+    g = int(h[2:4], 16) / 255.0
+    b = int(h[4:6], 16) / 255.0
+    return r, g, b

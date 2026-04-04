@@ -1,14 +1,12 @@
 {
-  "product_name": "Седжаро 2.5мг",
+  "product_name": "Sejaro®",
   "brand_name": "Польза.ру",
-  "subtitle": "ИНСТРУКЦИЯ",
+  "subtitle": "Седжаро 2,5 мг",
   "extra_lines": [
-    "Промокод срабатывает только при заказе препарата в браузере на сайте Polza.ru.",
-    "В приложении промокод не срабатывает.",
-    "Размер скидки по промокоду составляет 2500 рублей.",
-    "Скидка распространяется только на препарат Седжаро 2,5 мг.",
-    "В заказе не должно быть других препаратов кроме Седжаро 2,5 мг в количестве 1 упаковка.",
-    "Промокод действует до 31 мая 2026 года."
+    "Промокод срабатывает только при заказе препарата в браузере **на сайте Polza.ru**. В приложении промокод не срабатывает.",
+    "Размер скидки по промокоду составляет **2500 рублей**.",
+    "Скидка распространяется только на препарат **Седжаро 2,5 мг**. В заказе не должно быть других препаратов кроме Седжаро 2,5 мг в количестве 1 упаковка.",
+    "Промокод действует до **31 мая 2026 года**."
   ],
   "total_promo_codes": 5000,
   "total_coupons": 500,
@@ -37,7 +35,7 @@
   },
   "qr_content": {
     "mode": "template",
-    "template": "[https://promo.example.com/redeem?code={promo_code}&coupon={coupon_id}](https://promo.example.com/redeem?code={promo_code}&coupon={coupon_id})"
+    "template": "https://polza.ru/catalog/sedzharo-rastvor-p-k-vvedeniya-2-5-mg-doza-shprits-ruchka-2-4-ml-igla-4-sht-1-sht_69271/"
   },
   "layout": {
     "promo_text_rotation": 0,
@@ -49,11 +47,34 @@
   },
   "coupon_image": {
     "enabled": true,
-    "file_path": "assets\\coupon_center_image.png",
-    "missing_file_behavior": "error",
-    "max_width_mm": 80,
-    "max_height_mm": 45,
+    "file_path": "assets\\sej.png",
+    "missing_file_behavior": "skip",
+    "max_width_mm": 240,
+    "max_height_mm": 134,
     "top_offset_mm": 0,
     "bottom_offset_mm": 0
+  },
+  "pdf_style": {
+    "accent_color_hex": "#F27221",
+    "red_color_hex": "#FF0000",
+    "header_height_ratio": 0.30,
+    "terms_height_ratio": 0.28,
+    "header_logo_text": "Sj",
+    "header_logo_font_size": 40,
+    "header_logo_max_width_mm": 44,
+    "header_product_font_size": 17,
+    "header_subtitle_font_size": 13,
+    "header_qr_size_mm": 52,
+    "header_qr_accent_color": true,
+    "header_logo_image_path": "",
+    "header_use_coupon_image_left": true,
+    "terms_font_size": 8,
+    "terms_leading_pt": 10.5,
+    "terms_left_pad_mm": 1.5,
+    "extra_lines_alignment": "center",
+    "terms_markdown_bold": true,
+    "tear_orange_bar_mm": 4.5,
+    "tear_promo_font_size": 6.5,
+    "tear_qr_box_size": 3
   }
 }

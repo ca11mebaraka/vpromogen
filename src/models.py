@@ -49,6 +49,33 @@ class CouponImageConfig:
 
 
 @dataclass(frozen=True)
+class PdfStyleConfig:
+    """Визуальный стиль PDF (макет «флаер / отрывной купон»)."""
+
+    accent_color_hex: str
+    red_color_hex: str
+    header_height_ratio: float
+    terms_height_ratio: float
+    header_logo_text: str
+    header_logo_font_size: float
+    header_logo_max_width_mm: float
+    header_product_font_size: float
+    header_subtitle_font_size: float
+    header_qr_size_mm: float
+    header_qr_accent_color: bool
+    header_logo_image_path: str
+    header_use_coupon_image_left: bool
+    terms_font_size: float
+    terms_leading_pt: float
+    terms_left_pad_mm: float
+    extra_lines_alignment: str
+    terms_markdown_bold: bool
+    tear_orange_bar_mm: float
+    tear_promo_font_size: float
+    tear_qr_box_size: int
+
+
+@dataclass(frozen=True)
 class AppConfig:
     """Полная конфигурация приложения после загрузки и валидации."""
 
@@ -79,6 +106,7 @@ class AppConfig:
     qr_content: QRContentConfig
     layout: LayoutConfig
     coupon_image: CouponImageConfig
+    pdf_style: PdfStyleConfig
 
 
 @dataclass
