@@ -1,0 +1,59 @@
+{
+  "product_name": "Седжаро 2.5мг",
+  "brand_name": "Польза.ру",
+  "subtitle": "ИНСТРУКЦИЯ",
+  "extra_lines": [
+    "Промокод срабатывает только при заказе препарата в браузере на сайте Polza.ru.",
+    "В приложении промокод не срабатывает.",
+    "Размер скидки по промокоду составляет 2500 рублей.",
+    "Скидка распространяется только на препарат Седжаро 2,5 мг.",
+    "В заказе не должно быть других препаратов кроме Седжаро 2,5 мг в количестве 1 упаковка.",
+    "Промокод действует до 31 мая 2026 года."
+  ],
+  "total_promo_codes": 5000,
+  "total_coupons": 500,
+  "promo_codes_per_coupon": 10,
+  "promo_code_prefix": "PK",
+  "promo_code_length": 8,
+  "code_alphabet": "23456789ABCDEFGHJKLMNPQRSTUVWXYZ",
+  "coupon_prefix": "CPN",
+  "output_dir": "output",
+  "excel_filename": "registry_promocodes.xlsx",
+  "pdf_filename": "coupons_A4.pdf",
+  "pdf_coupon_title_font_size": 22,
+  "pdf_brand_font_size": 18,
+  "add_qr": true,
+  "qr_box_size": 3,
+  "qr_border": 1,
+  "page_margin_mm": 10,
+  "coupon_gap_mm": 8,
+  "inner_padding_mm": 5,
+  "log_level": "INFO",
+  "fonts": {
+    "regular_font_name": "CouponRegular",
+    "bold_font_name": "CouponBold",
+    "regular_font_path": "C:\\Windows\\Fonts\\arial.ttf",
+    "bold_font_path": "C:\\Windows\\Fonts\\arialbd.ttf"
+  },
+  "qr_content": {
+    "mode": "template",
+    "template": "[https://promo.example.com/redeem?code={promo_code}&coupon={coupon_id}](https://promo.example.com/redeem?code={promo_code}&coupon={coupon_id})"
+  },
+  "layout": {
+    "promo_text_rotation": 0,
+    "promo_text_font_size": 7,
+    "promo_text_bottom_offset_mm": 3.0,
+    "qr_bottom_offset_mm": 11.0,
+    "qr_max_size_mm": 18.0,
+    "section_top_gap_mm": 3.0
+  },
+  "coupon_image": {
+    "enabled": true,
+    "file_path": "assets\\coupon_center_image.png",
+    "missing_file_behavior": "error",
+    "max_width_mm": 80,
+    "max_height_mm": 45,
+    "top_offset_mm": 0,
+    "bottom_offset_mm": 0
+  }
+}
