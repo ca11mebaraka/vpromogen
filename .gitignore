@@ -38,3 +38,6 @@ Desktop.ini
 
 # Backups
 *.bak
+
+# Сборка дистрибутива (архив не коммитить)
+PromoGen-dist.zip
