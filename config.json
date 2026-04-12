@@ -1,20 +1,20 @@
 {
-  "product_name": "Sejaro®",
-  "brand_name": "Польза.ру",
-  "subtitle": "Седжаро 2,5 мг",
+  "product_name": "",
+  "brand_name": "",
+  "subtitle": "",
   "extra_lines": [
     "Промокод срабатывает только при заказе препарата в браузере **на сайте Polza.ru**. В приложении промокод не срабатывает.",
-    "Размер скидки по промокоду составляет **2500 рублей**.",
-    "Скидка распространяется только на препарат **Седжаро 2,5 мг**. В заказе не должно быть других препаратов кроме Седжаро 2,5 мг в количестве 1 упаковка.",
+    "Размер суммарной скидки по промокоду составляет **2500 рублей** на 1 упаковку **Седжаро 2,5 мг.**",
+    "Промокод можно применить один раз в одном заказе. Второй раз код не сработает.",
     "Промокод действует до **31 мая 2026 года**."
   ],
-  "total_promo_codes": 5000,
-  "total_coupons": 500,
+  "total_promo_codes": 20000,
+  "total_coupons": 2000,
   "promo_codes_per_coupon": 10,
-  "promo_code_prefix": "PK",
-  "promo_code_length": 8,
+  "promo_code_prefix": "SJR",
+  "promo_code_length": 3,
   "code_alphabet": "23456789ABCDEFGHJKLMNPQRSTUVWXYZ",
-  "coupon_prefix": "CPN",
+  "coupon_prefix": "A",
   "output_dir": "output",
   "excel_filename": "registry_promocodes.xlsx",
   "pdf_filename": "coupons_A4.pdf",
@@ -47,18 +47,18 @@
   },
   "coupon_image": {
     "enabled": true,
-    "file_path": "assets\\sej.png",
+    "file_path": "assets\\sej-text.png",
     "missing_file_behavior": "skip",
-    "max_width_mm": 240,
-    "max_height_mm": 134,
+    "max_width_mm": 600,
+    "max_height_mm": 600,
     "top_offset_mm": 0,
     "bottom_offset_mm": 0
   },
   "pdf_style": {
     "accent_color_hex": "#F27221",
     "red_color_hex": "#FF0000",
-    "header_height_ratio": 0.30,
-    "terms_height_ratio": 0.28,
+    "header_height_ratio": 0.4,
+    "terms_height_ratio": 0.25,
     "header_logo_text": "Sj",
     "header_logo_font_size": 40,
     "header_logo_max_width_mm": 44,
@@ -68,6 +68,7 @@
     "header_qr_accent_color": true,
     "header_logo_image_path": "",
     "header_use_coupon_image_left": true,
+    "header_image_full_width": true,
     "terms_font_size": 8,
     "terms_leading_pt": 10.5,
     "terms_left_pad_mm": 1.5,
@@ -76,5 +77,12 @@
     "tear_orange_bar_mm": 4.5,
     "tear_promo_font_size": 6.5,
     "tear_qr_box_size": 3
+  },
+  "promo_codes_source": {
+    "mode": "file",
+    "file_path": "assets\\promo_codes_SJR_20000_no_ambiguous.xlsx",
+    "sheet_name": "",
+    "column": 1,
+    "has_header": false
   }
 }

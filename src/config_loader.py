@@ -13,6 +13,7 @@ from src.models import (
     FontConfig,
     LayoutConfig,
     PdfStyleConfig,
+    PromoCodesSourceConfig,
     QRContentConfig,
 )
 
@@ -113,6 +114,7 @@ def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
         "header_qr_accent_color": True,
         "header_logo_image_path": "",
         "header_use_coupon_image_left": False,
+        "header_image_full_width": False,
         "terms_font_size": 8.0,
         "terms_leading_pt": 10.0,
         "terms_left_pad_mm": 1.5,
@@ -148,6 +150,7 @@ def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
         header_qr_accent_color=bool(d["header_qr_accent_color"]),
         header_logo_image_path=str(d["header_logo_image_path"]),
         header_use_coupon_image_left=bool(d["header_use_coupon_image_left"]),
+        header_image_full_width=bool(d["header_image_full_width"]),
         terms_font_size=float(d["terms_font_size"]),
         terms_leading_pt=float(d["terms_leading_pt"]),
         terms_left_pad_mm=float(d["terms_left_pad_mm"]),
@@ -184,6 +187,38 @@ def _parse_coupon_image(raw: dict[str, Any]) -> CouponImageConfig:
     )
 
 
+def _parse_promo_codes_source(raw: dict[str, Any] | None) -> PromoCodesSourceConfig:
+    """Источник промокодов: generate (по умолчанию) или file (внешний xlsx)."""
+    if raw is None:
+        return PromoCodesSourceConfig(
+            mode="generate",
+            file_path="",
+            sheet_name="",
+            column=1,
+            has_header=False,
+        )
+    if not isinstance(raw, dict):
+        raise ValueError("promo_codes_source должен быть объектом.")
+    mode = str(raw.get("mode", "generate")).strip().lower()
+    if mode not in ("generate", "file"):
+        raise ValueError("promo_codes_source.mode должен быть 'generate' или 'file'.")
+    file_path = str(raw.get("file_path", "")).strip()
+    sheet_name = str(raw.get("sheet_name", ""))
+    column = int(raw.get("column", 1))
+    has_header = bool(raw.get("has_header", False))
+    if mode == "file" and not file_path:
+        raise ValueError("Для promo_codes_source.mode=file укажите непустой file_path.")
+    if column < 1:
+        raise ValueError("promo_codes_source.column должна быть >= 1.")
+    return PromoCodesSourceConfig(
+        mode=mode,
+        file_path=file_path,
+        sheet_name=sheet_name,
+        column=column,
+        has_header=has_header,
+    )
+
+
 def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
     """Проверить словарь конфигурации и собрать AppConfig."""
     _require_keys(data, REQUIRED_TOP_KEYS, "корень")
@@ -206,6 +241,7 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
     layout = _parse_layout(data["layout"])
     coupon_image = _parse_coupon_image(data["coupon_image"])
     pdf_style = _parse_pdf_style(data.get("pdf_style"))
+    promo_codes_source = _parse_promo_codes_source(data.get("promo_codes_source"))
     return AppConfig(
         product_name=str(data["product_name"]),
         brand_name=str(data["brand_name"]),
@@ -235,6 +271,7 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
         layout=layout,
         coupon_image=coupon_image,
         pdf_style=pdf_style,
+        promo_codes_source=promo_codes_source,
     )
 
 

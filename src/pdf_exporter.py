@@ -200,6 +200,29 @@ def draw_single_coupon(
 
     header_mid_y = (header_bottom + inner_top) / 2.0
 
+    img_path = _resolve_header_left_image_path(config)
+
+    if (
+        st.header_image_full_width
+        and header_left_image is not None
+        and img_path is not None
+    ):
+        iw, ih = header_left_image.image.size
+        dw_mm, dh_mm = compute_scaled_dimensions(
+            iw, ih, max(1.0, inner_w - 1.0), max(1.0, header_h - 1.0)
+        )
+        lx = base_x + (inner_w - dw_mm) / 2.0
+        ly = header_bottom + (header_h - dh_mm) / 2.0
+        cnv.drawImage(
+            ImageReader(header_left_image.image),
+            mm_to_pt(lx),
+            mm_to_pt(ly),
+            width=mm_to_pt(dw_mm),
+            height=mm_to_pt(dh_mm),
+            preserveAspectRatio=True,
+            mask="auto",
+        )
+
     first_code = coupon.promo_codes[0] if coupon.promo_codes else config.promo_code_prefix + "X"
     header_payload = build_qr_payload(config, coupon, first_code)
     if config.add_qr:
@@ -233,30 +256,30 @@ def draw_single_coupon(
             mask="auto",
         )
 
-    img_path = _resolve_header_left_image_path(config)
-    if header_left_image is not None and img_path is not None:
-        iw, ih = header_left_image.image.size
-        max_w = min(st.header_logo_max_width_mm, col_left_w - 2.0)
-        max_h = min(header_h - 4.0, st.header_logo_max_width_mm * 1.2)
-        dw_mm, dh_mm = compute_scaled_dimensions(iw, ih, max_w, max_h)
-        lx = x_left + (col_left_w - dw_mm) / 2.0
-        ly = header_mid_y - dh_mm / 2.0
-        cnv.drawImage(
-            ImageReader(header_left_image.image),
-            mm_to_pt(lx),
-            mm_to_pt(ly),
-            width=mm_to_pt(dw_mm),
-            height=mm_to_pt(dh_mm),
-            preserveAspectRatio=True,
-            mask="auto",
-        )
-    else:
-        cnv.setFillColorRGB(*accent)
-        cnv.setFont(bold, st.header_logo_font_size)
-        tw_pt = pdfmetrics.stringWidth(st.header_logo_text, bold, st.header_logo_font_size)
-        lx_pt = mm_to_pt(x_left) + (mm_to_pt(col_left_w) - tw_pt) / 2.0
-        ly_pt = mm_to_pt(header_mid_y) - st.header_logo_font_size * 0.35
-        cnv.drawString(lx_pt, ly_pt, st.header_logo_text)
+    if not st.header_image_full_width:
+        if header_left_image is not None and img_path is not None:
+            iw, ih = header_left_image.image.size
+            max_w = min(st.header_logo_max_width_mm, col_left_w - 2.0)
+            max_h = min(header_h - 4.0, st.header_logo_max_width_mm * 1.2)
+            dw_mm, dh_mm = compute_scaled_dimensions(iw, ih, max_w, max_h)
+            lx = x_left + (col_left_w - dw_mm) / 2.0
+            ly = header_mid_y - dh_mm / 2.0
+            cnv.drawImage(
+                ImageReader(header_left_image.image),
+                mm_to_pt(lx),
+                mm_to_pt(ly),
+                width=mm_to_pt(dw_mm),
+                height=mm_to_pt(dh_mm),
+                preserveAspectRatio=True,
+                mask="auto",
+            )
+        else:
+            cnv.setFillColorRGB(*accent)
+            cnv.setFont(bold, st.header_logo_font_size)
+            tw_pt = pdfmetrics.stringWidth(st.header_logo_text, bold, st.header_logo_font_size)
+            lx_pt = mm_to_pt(x_left) + (mm_to_pt(col_left_w) - tw_pt) / 2.0
+            ly_pt = mm_to_pt(header_mid_y) - st.header_logo_font_size * 0.35
+            cnv.drawString(lx_pt, ly_pt, st.header_logo_text)
 
     cnv.setFillColorRGB(*accent)
     cnv.setFont(bold, st.header_product_font_size)
@@ -379,24 +402,35 @@ def build_coupons_pdf(
     logger.info("Создание PDF: %s", output_path)
     register_pdf_fonts(config)
 
+    page = PageGeometry()
+    slots = compute_coupon_slots_on_page(page, config.page_margin_mm, config.coupon_gap_mm)
+    pad = config.inner_padding_mm
+    inner_w_mm = slots.coupon_width_mm - 2 * pad
+    inner_h_mm = slots.coupon_height_mm - 2 * pad
+    header_band_mm = inner_h_mm * config.pdf_style.header_height_ratio
+
     def default_image() -> ScaledImage | None:
         path = _resolve_header_left_image_path(config)
         if path is None:
             return None
+        if config.pdf_style.header_image_full_width:
+            max_w, max_h = inner_w_mm, header_band_mm
+        else:
+            max_w = config.pdf_style.header_logo_max_width_mm
+            max_h = (
+                config.coupon_image.max_height_mm
+                if config.coupon_image.enabled
+                else 35.0
+            )
         return load_coupon_center_image(
             path,
-            config.pdf_style.header_logo_max_width_mm,
-            config.coupon_image.max_height_mm
-            if config.coupon_image.enabled
-            else 35.0,
+            max_w,
+            max_h,
             config.coupon_image.missing_file_behavior,  # type: ignore[arg-type]
         )
 
     loader = image_loader if image_loader is not None else default_image
     header_img = loader()
-
-    page = PageGeometry()
-    slots = compute_coupon_slots_on_page(page, config.page_margin_mm, config.coupon_gap_mm)
     cnv = canvas.Canvas(str(output_path), pagesize=A4)
 
     pair: list[Coupon] = []

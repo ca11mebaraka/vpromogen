@@ -77,6 +77,13 @@ def valid_config_dict(project_root: Path) -> dict:
             "top_offset_mm": 0,
             "bottom_offset_mm": 0,
         },
+        "promo_codes_source": {
+            "mode": "generate",
+            "file_path": "",
+            "sheet_name": "",
+            "column": 1,
+            "has_header": False,
+        },
     }
 
 

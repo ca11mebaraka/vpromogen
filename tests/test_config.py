@@ -90,3 +90,24 @@ def test_extra_lines_alignment_center(valid_config_dict: dict) -> None:
     d["pdf_style"] = {"extra_lines_alignment": "center"}
     cfg = validate_and_build_config(d)
     assert cfg.pdf_style.extra_lines_alignment == "center"
+
+
+def test_promo_codes_source_default_missing(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    del d["promo_codes_source"]
+    cfg = validate_and_build_config(d)
+    assert cfg.promo_codes_source.mode == "generate"
+
+
+def test_promo_codes_source_invalid_mode(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["promo_codes_source"] = {"mode": "cloud", "file_path": "x.xlsx"}
+    with pytest.raises(ValueError, match="generate"):
+        validate_and_build_config(d)
+
+
+def test_promo_codes_source_file_requires_path(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["promo_codes_source"] = {"mode": "file", "file_path": "  "}
+    with pytest.raises(ValueError, match="file_path"):
+        validate_and_build_config(d)

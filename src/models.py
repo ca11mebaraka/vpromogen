@@ -49,6 +49,17 @@ class CouponImageConfig:
 
 
 @dataclass(frozen=True)
+class PromoCodesSourceConfig:
+    """Источник списка промокодов: генерация или внешний Excel."""
+
+    mode: str
+    file_path: str
+    sheet_name: str
+    column: int
+    has_header: bool
+
+
+@dataclass(frozen=True)
 class PdfStyleConfig:
     """Визуальный стиль PDF (макет «флаер / отрывной купон»)."""
 
@@ -65,6 +76,7 @@ class PdfStyleConfig:
     header_qr_accent_color: bool
     header_logo_image_path: str
     header_use_coupon_image_left: bool
+    header_image_full_width: bool
     terms_font_size: float
     terms_leading_pt: float
     terms_left_pad_mm: float
@@ -107,6 +119,7 @@ class AppConfig:
     layout: LayoutConfig
     coupon_image: CouponImageConfig
     pdf_style: PdfStyleConfig
+    promo_codes_source: PromoCodesSourceConfig
 
 
 @dataclass
