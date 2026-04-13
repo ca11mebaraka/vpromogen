@@ -18,6 +18,7 @@
   "output_dir": "output",
   "excel_filename": "registry_promocodes.xlsx",
   "pdf_filename": "coupons_A4.pdf",
+  "coupons_per_pdf_file": 10,
   "pdf_coupon_title_font_size": 22,
   "pdf_brand_font_size": 18,
   "add_qr": true,

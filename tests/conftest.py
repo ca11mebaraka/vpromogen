@@ -41,6 +41,7 @@ def valid_config_dict(project_root: Path) -> dict:
         "output_dir": "output",
         "excel_filename": "t_registry.xlsx",
         "pdf_filename": "t_coupons.pdf",
+        "coupons_per_pdf_file": 0,
         "pdf_coupon_title_font_size": 14,
         "pdf_brand_font_size": 12,
         "add_qr": True,

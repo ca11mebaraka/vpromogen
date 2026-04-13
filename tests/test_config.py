@@ -111,3 +111,10 @@ def test_promo_codes_source_file_requires_path(valid_config_dict: dict) -> None:
     d["promo_codes_source"] = {"mode": "file", "file_path": "  "}
     with pytest.raises(ValueError, match="file_path"):
         validate_and_build_config(d)
+
+
+def test_negative_coupons_per_pdf_file(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["coupons_per_pdf_file"] = -1
+    with pytest.raises(ValueError, match="coupons_per_pdf_file"):
+        validate_and_build_config(d)

@@ -11,6 +11,7 @@ from src.config_loader import load_config
 from src.excel_exporter import write_registry_excel
 from src.models import AppConfig
 from src.pdf_exporter import build_coupons_pdf
+from src.pdf_volumes import chunk_coupons_by_volume, pdf_output_paths_for_volumes
 from src.promo_codes_file import load_promo_codes_from_xlsx
 from src.promo_generator import generate_unique_promo_codes, validate_promo_codes
 from src.registry_builder import build_coupons, build_promo_code_rows, build_registry_rows
@@ -87,15 +88,39 @@ def run_pipeline(config_path: Path, test_mode: bool, log_file: Path | None) -> N
     promo_rows = build_promo_code_rows(reg_rows)
 
     excel_path = out_dir / cfg.excel_filename
-    pdf_path = out_dir / cfg.pdf_filename
+    pdf_base = out_dir / cfg.pdf_filename
 
     logger.info("Запись Excel...")
     write_registry_excel(excel_path, reg_rows, promo_rows)
 
-    logger.info("Запись PDF...")
-    build_coupons_pdf(cfg, coupons, pdf_path)
+    n_coupons = len(coupons)
+    per_vol = cfg.coupons_per_pdf_file
+    chunks = chunk_coupons_by_volume(coupons, per_vol)
+    pdf_paths = pdf_output_paths_for_volumes(pdf_base, n_coupons, per_vol)
+    n_pdf = len(pdf_paths)
 
-    logger.info("Готово. Excel: %s, PDF: %s", excel_path, pdf_path)
+    if n_coupons == 0:
+        logger.warning("Нет купонов — PDF не создаётся.")
+    elif n_pdf <= 1:
+        logger.info(
+            "Запись PDF (один файл, купонов: %s; лимит на файл: %s — без разбиения).",
+            n_coupons,
+            per_vol if per_vol > 0 else 0,
+        )
+    else:
+        logger.info(
+            "Запись PDF: %s файлов (всего купонов %s, не более %s на файл).",
+            n_pdf,
+            n_coupons,
+            per_vol,
+        )
+
+    for part_idx, (chunk, pdf_path) in enumerate(zip(chunks, pdf_paths, strict=True), start=1):
+        logger.info("PDF часть %s/%s → %s", part_idx, len(pdf_paths), pdf_path)
+        build_coupons_pdf(cfg, chunk, pdf_path)
+
+    pdf_done = ", ".join(str(p) for p in pdf_paths) if pdf_paths else "(нет)"
+    logger.info("Готово. Excel: %s; PDF: %s", excel_path, pdf_done)
 
 
 def main(argv: list[str] | None = None) -> int:

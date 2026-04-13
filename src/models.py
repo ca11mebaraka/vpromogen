@@ -105,6 +105,7 @@ class AppConfig:
     output_dir: str
     excel_filename: str
     pdf_filename: str
+    coupons_per_pdf_file: int
     pdf_coupon_title_font_size: float
     pdf_brand_font_size: float
     add_qr: bool

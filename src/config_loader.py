@@ -34,6 +34,7 @@ REQUIRED_TOP_KEYS: tuple[str, ...] = (
     "output_dir",
     "excel_filename",
     "pdf_filename",
+    "coupons_per_pdf_file",
     "pdf_coupon_title_font_size",
     "pdf_brand_font_size",
     "add_qr",
@@ -231,6 +232,9 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
     total_codes = int(data["total_promo_codes"])
     total_coupons = int(data["total_coupons"])
     per_coupon = int(data["promo_codes_per_coupon"])
+    coupons_per_pdf = int(data["coupons_per_pdf_file"])
+    if coupons_per_pdf < 0:
+        raise ValueError("coupons_per_pdf_file не может быть отрицательным.")
     if total_coupons * per_coupon != total_codes:
         raise ValueError(
             "Нарушение баланса: total_coupons * promo_codes_per_coupon "
@@ -257,6 +261,7 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
         output_dir=str(data["output_dir"]),
         excel_filename=str(data["excel_filename"]),
         pdf_filename=str(data["pdf_filename"]),
+        coupons_per_pdf_file=coupons_per_pdf,
         pdf_coupon_title_font_size=float(data["pdf_coupon_title_font_size"]),
         pdf_brand_font_size=float(data["pdf_brand_font_size"]),
         add_qr=bool(data["add_qr"]),
