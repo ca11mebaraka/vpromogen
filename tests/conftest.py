@@ -65,6 +65,7 @@ def valid_config_dict(project_root: Path) -> dict:
             "promo_text_rotation": 0,
             "promo_text_font_size": 7,
             "promo_text_bottom_offset_mm": 3.0,
+            "promo_text_left_offset_mm": -1,
             "qr_bottom_offset_mm": 11.0,
             "qr_max_size_mm": 18.0,
             "section_top_gap_mm": 3.0,

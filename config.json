@@ -40,8 +40,9 @@
   },
   "layout": {
     "promo_text_rotation": 0,
-    "promo_text_font_size": 7,
-    "promo_text_bottom_offset_mm": 3.0,
+    "promo_text_font_size": 19,
+    "promo_text_bottom_offset_mm": 11.0,
+    "promo_text_left_offset_mm": 10,
     "qr_bottom_offset_mm": 11.0,
     "qr_max_size_mm": 18.0,
     "section_top_gap_mm": 3.0
@@ -77,7 +78,12 @@
     "terms_markdown_bold": true,
     "tear_orange_bar_mm": 4.5,
     "tear_promo_font_size": 6.5,
-    "tear_qr_box_size": 3
+    "tear_qr_box_size": 3,
+    "tear_below_qr_line1": "сайт",
+    "tear_below_qr_line2": "Polza.ru",
+    "tear_below_qr_gap_mm": 2.2,
+    "tear_below_qr_font_size": 6,
+    "tear_below_qr_leading_pt": 8
   },
   "promo_codes_source": {
     "mode": "file",

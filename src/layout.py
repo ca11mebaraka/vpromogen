@@ -151,13 +151,19 @@ def compute_lower_section_layout(
 
     qr_left = (section_width_mm - qr_size) / 2.0
 
+    lo = layout.promo_text_left_offset_mm
+    if lo < 0:
+        text_anchor_x = section_width_mm / 2.0
+    else:
+        text_anchor_x = min(max(lo, 0.01), section_width_mm - 0.01)
+
     return SectionLayoutResult(
         section_width_mm=section_width_mm,
         section_height_mm=section_height_mm,
         qr_size_mm=qr_size,
         qr_left_mm=qr_left,
         qr_bottom_y_mm=qr_bottom_y,
-        text_anchor_x_mm=section_width_mm / 2.0,
+        text_anchor_x_mm=text_anchor_x,
         text_baseline_y_mm=text_baseline_y,
         text_rotation=rot,
         promo_font_size_pt=font_pt,

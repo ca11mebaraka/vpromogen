@@ -30,6 +30,7 @@ class LayoutConfig:
     promo_text_rotation: int
     promo_text_font_size: float
     promo_text_bottom_offset_mm: float
+    promo_text_left_offset_mm: float
     qr_bottom_offset_mm: float
     qr_max_size_mm: float
     section_top_gap_mm: float
@@ -85,6 +86,11 @@ class PdfStyleConfig:
     tear_orange_bar_mm: float
     tear_promo_font_size: float
     tear_qr_box_size: int
+    tear_below_qr_line1: str
+    tear_below_qr_line2: str
+    tear_below_qr_gap_mm: float
+    tear_below_qr_font_size: float
+    tear_below_qr_leading_pt: float
 
 
 @dataclass(frozen=True)

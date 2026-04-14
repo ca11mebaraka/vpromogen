@@ -20,6 +20,7 @@ def _layout_cfg(rotation: int = 0, qr_max: float = 18.0) -> LayoutConfig:
         promo_text_rotation=rotation,
         promo_text_font_size=7.0,
         promo_text_bottom_offset_mm=3.0,
+        promo_text_left_offset_mm=-1.0,
         qr_bottom_offset_mm=11.0,
         qr_max_size_mm=qr_max,
         section_top_gap_mm=3.0,
@@ -40,6 +41,23 @@ def test_qr_fits_section() -> None:
     assert sl.qr_left_mm >= 0.0
 
 
+def test_promo_left_offset_shifts_anchor() -> None:
+    base = _layout_cfg(0)
+    centered = compute_lower_section_layout(18.0, 40.0, base, "PK12345678")
+    assert centered.text_anchor_x_mm == 9.0
+    shifted = LayoutConfig(
+        promo_text_rotation=0,
+        promo_text_font_size=7.0,
+        promo_text_bottom_offset_mm=3.0,
+        promo_text_left_offset_mm=3.0,
+        qr_bottom_offset_mm=11.0,
+        qr_max_size_mm=18.0,
+        section_top_gap_mm=3.0,
+    )
+    sl = compute_lower_section_layout(18.0, 40.0, shifted, "PK12345678")
+    assert sl.text_anchor_x_mm == 3.0
+
+
 def test_qr_max_size_affects_result() -> None:
     lc_small = _layout_cfg(0, qr_max=10.0)
     lc_big = _layout_cfg(0, qr_max=18.0)
@@ -55,6 +73,7 @@ def test_rotation_0_and_90() -> None:
         promo_text_rotation=90,
         promo_text_font_size=7.0,
         promo_text_bottom_offset_mm=3.0,
+        promo_text_left_offset_mm=-1.0,
         qr_bottom_offset_mm=24.0,
         qr_max_size_mm=18.0,
         section_top_gap_mm=3.0,

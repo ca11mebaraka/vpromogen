@@ -80,6 +80,7 @@ def _parse_layout(raw: dict[str, Any]) -> LayoutConfig:
         "promo_text_rotation",
         "promo_text_font_size",
         "promo_text_bottom_offset_mm",
+        "promo_text_left_offset_mm",
         "qr_bottom_offset_mm",
         "qr_max_size_mm",
         "section_top_gap_mm",
@@ -92,6 +93,7 @@ def _parse_layout(raw: dict[str, Any]) -> LayoutConfig:
         promo_text_rotation=rot,
         promo_text_font_size=float(raw["promo_text_font_size"]),
         promo_text_bottom_offset_mm=float(raw["promo_text_bottom_offset_mm"]),
+        promo_text_left_offset_mm=float(raw["promo_text_left_offset_mm"]),
         qr_bottom_offset_mm=float(raw["qr_bottom_offset_mm"]),
         qr_max_size_mm=float(raw["qr_max_size_mm"]),
         section_top_gap_mm=float(raw["section_top_gap_mm"]),
@@ -124,6 +126,11 @@ def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
         "tear_orange_bar_mm": 4.5,
         "tear_promo_font_size": 6.5,
         "tear_qr_box_size": 3,
+        "tear_below_qr_line1": "",
+        "tear_below_qr_line2": "",
+        "tear_below_qr_gap_mm": 1.0,
+        "tear_below_qr_font_size": 5.0,
+        "tear_below_qr_leading_pt": 6.0,
     }
     for k, v in defaults.items():
         if k not in d:
@@ -137,6 +144,9 @@ def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
         raise ValueError(
             "pdf_style.extra_lines_alignment: допустимо только left, right или center."
         )
+    gap_below_qr = float(d["tear_below_qr_gap_mm"])
+    if gap_below_qr < 0:
+        raise ValueError("pdf_style.tear_below_qr_gap_mm не может быть отрицательным.")
     return PdfStyleConfig(
         accent_color_hex=str(d["accent_color_hex"]),
         red_color_hex=str(d["red_color_hex"]),
@@ -160,6 +170,11 @@ def _parse_pdf_style(raw: dict[str, Any] | None) -> PdfStyleConfig:
         tear_orange_bar_mm=float(d["tear_orange_bar_mm"]),
         tear_promo_font_size=float(d["tear_promo_font_size"]),
         tear_qr_box_size=int(d["tear_qr_box_size"]),
+        tear_below_qr_line1=str(d["tear_below_qr_line1"]),
+        tear_below_qr_line2=str(d["tear_below_qr_line2"]),
+        tear_below_qr_gap_mm=gap_below_qr,
+        tear_below_qr_font_size=float(d["tear_below_qr_font_size"]),
+        tear_below_qr_leading_pt=float(d["tear_below_qr_leading_pt"]),
     )
 
 

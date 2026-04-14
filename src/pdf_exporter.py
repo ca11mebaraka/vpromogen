@@ -309,6 +309,16 @@ def draw_single_coupon(
     h_orange = st.tear_orange_bar_mm
     margin = 1.0
     qr_box = st.tear_qr_box_size
+    gap_qr_sub_mm = st.tear_below_qr_gap_mm
+    leading_sub_mm = st.tear_below_qr_leading_pt * (25.4 / 72.0)
+    sub_lines: list[str] = []
+    if st.tear_below_qr_line1.strip():
+        sub_lines.append(st.tear_below_qr_line1.strip())
+    if st.tear_below_qr_line2.strip():
+        sub_lines.append(st.tear_below_qr_line2.strip())
+    reserve_sub_mm = (
+        gap_qr_sub_mm + len(sub_lines) * leading_sub_mm if sub_lines else 0.0
+    )
 
     for i in range(10):
         code = coupon.promo_codes[i]
@@ -319,13 +329,19 @@ def draw_single_coupon(
         qr_mm = min(
             config.layout.qr_max_size_mm,
             section_w - 2 * margin,
-            tear_h - h_orange - 12.0,
+            tear_h - h_orange - 12.0 - reserve_sub_mm,
         )
         qr_mm = max(8.0, qr_mm)
         qr_top = terms_bottom - margin
         qr_bottom = qr_top - qr_mm
 
         y_orange_top = base_y + h_orange
+        text_zone_bottom = (
+            qr_bottom - gap_qr_sub_mm - len(sub_lines) * leading_sub_mm
+            if sub_lines
+            else qr_bottom
+        )
+        y_mid_mm = (y_orange_top + text_zone_bottom) / 2.0
 
         cnv.setFillColorRGB(*accent)
         cnv.rect(
@@ -340,11 +356,15 @@ def draw_single_coupon(
         cnv.setFillColorRGB(0, 0, 0)
         cnv.setFont(reg, st.tear_promo_font_size)
         pw_pt = pdfmetrics.stringWidth(code, reg, st.tear_promo_font_size)
-        y_mid_mm = (y_orange_top + qr_bottom) / 2.0
-        cx_pt = mm_to_pt(cx)
+        lo = config.layout.promo_text_left_offset_mm
+        if lo < 0:
+            promo_anchor_x = cx
+        else:
+            promo_anchor_x = x0 + min(max(lo, 0.0), section_w - 2 * margin)
+        promo_x_pt = mm_to_pt(promo_anchor_x)
         y_c_pt = mm_to_pt(y_mid_mm)
         cnv.saveState()
-        cnv.translate(cx_pt, y_c_pt)
+        cnv.translate(promo_x_pt, y_c_pt)
         cnv.rotate(90)
         cnv.drawString(-pw_pt / 2.0, 0, code)
         cnv.restoreState()
@@ -365,6 +385,14 @@ def draw_single_coupon(
                 preserveAspectRatio=True,
                 mask="auto",
             )
+
+        if sub_lines:
+            cnv.setFillColorRGB(0, 0, 0)
+            cnv.setFont(reg, st.tear_below_qr_font_size)
+            y_line = qr_bottom - gap_qr_sub_mm
+            for sub in sub_lines:
+                cnv.drawCentredString(mm_to_pt(cx), mm_to_pt(y_line), sub)
+                y_line -= leading_sub_mm
 
         cnv.saveState()
         cnv.setStrokeColorRGB(0.33, 0.33, 0.33)

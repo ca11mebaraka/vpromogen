@@ -118,3 +118,10 @@ def test_negative_coupons_per_pdf_file(valid_config_dict: dict) -> None:
     d["coupons_per_pdf_file"] = -1
     with pytest.raises(ValueError, match="coupons_per_pdf_file"):
         validate_and_build_config(d)
+
+
+def test_negative_tear_below_qr_gap_mm(valid_config_dict: dict) -> None:
+    d = dict(valid_config_dict)
+    d["pdf_style"] = {"tear_below_qr_gap_mm": -0.5}
+    with pytest.raises(ValueError, match="tear_below_qr_gap_mm"):
+        validate_and_build_config(d)
