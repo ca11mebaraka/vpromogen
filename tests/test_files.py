@@ -85,3 +85,37 @@ def test_pdf_one_page_in_test_mode(tmp_path: Path, valid_config_dict: dict, proj
     build_coupons_pdf(cfg, coupons, pdf)
     reader = PdfReader(str(pdf))
     assert len(reader.pages) == 1
+
+
+@requires_windows_fonts
+def test_pdf_created_with_barcode_mode(
+    tmp_path: Path, valid_config_dict: dict, project_root: Path
+) -> None:
+    d = dict(valid_config_dict)
+    d["output_dir"] = str(tmp_path / "out")
+    d["pdf_filename"] = "barcode.pdf"
+    d["code_render"] = {
+        "kind": "barcode",
+        "barcode_type": "code128",
+        "barcode_module_width_mm": 0.35,
+        "barcode_module_height_mm": 16.0,
+        "barcode_quiet_zone_mm": 1.5,
+        "barcode_write_text": False,
+    }
+    d["coupon_image"] = {
+        **d["coupon_image"],
+        "file_path": str(project_root / "assets" / "coupon_center_image.png"),
+    }
+    cfg = validate_and_build_config(d)
+    codes = generate_unique_promo_codes(
+        cfg.total_promo_codes,
+        cfg.promo_code_prefix,
+        cfg.promo_code_length,
+        cfg.code_alphabet,
+    )
+    coupons = build_coupons(cfg, codes)
+    pdf = tmp_path / "out" / "barcode.pdf"
+    tmp_path.joinpath("out").mkdir(parents=True, exist_ok=True)
+    build_coupons_pdf(cfg, coupons, pdf)
+    assert pdf.is_file()
+    assert pdf.stat().st_size > 1000

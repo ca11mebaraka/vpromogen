@@ -4,13 +4,16 @@ from __future__ import annotations
 
 import json
 import logging
+import sys
 from pathlib import Path
 from typing import Any
 
 from src.models import (
     AppConfig,
+    CodeRenderConfig,
     CouponImageConfig,
     FontConfig,
+    HeaderContentConfig,
     LayoutConfig,
     PdfStyleConfig,
     PromoCodesSourceConfig,
@@ -18,6 +21,20 @@ from src.models import (
 )
 
 logger = logging.getLogger(__name__)
+
+BARCODE_TYPE_ALIASES: dict[str, str] = {
+    "code128": "code128",
+    "code-128": "code128",
+    "code39": "code39",
+    "code-39": "code39",
+    "ean13": "ean13",
+    "ean-13": "ean13",
+    "ean8": "ean8",
+    "ean-8": "ean8",
+    "upca": "upca",
+    "upc": "upca",
+    "upc-a": "upca",
+}
 
 REQUIRED_TOP_KEYS: tuple[str, ...] = (
     "product_name",
@@ -57,6 +74,65 @@ def _require_keys(obj: dict[str, Any], keys: tuple[str, ...], ctx: str) -> None:
         raise ValueError(f"{ctx}: отсутствуют обязательные поля: {', '.join(missing)}")
 
 
+def _deep_merge_dicts(base: dict[str, Any], override: dict[str, Any]) -> dict[str, Any]:
+    """Рекурсивно слить словари (override поверх base)."""
+    out: dict[str, Any] = dict(base)
+    for key, value in override.items():
+        base_value = out.get(key)
+        if isinstance(base_value, dict) and isinstance(value, dict):
+            out[key] = _deep_merge_dicts(base_value, value)
+        else:
+            out[key] = value
+    return out
+
+
+def _normalize_platform_profile(raw: str) -> str:
+    v = raw.strip().lower()
+    aliases = {
+        "auto": "auto",
+        "windows": "windows",
+        "win": "windows",
+        "win32": "windows",
+        "macos": "macos",
+        "mac": "macos",
+        "darwin": "macos",
+    }
+    if v not in aliases:
+        raise ValueError("platform_profile должен быть auto, windows или macos.")
+    return aliases[v]
+
+
+def _current_platform_profile() -> str:
+    if sys.platform.startswith("win"):
+        return "windows"
+    if sys.platform == "darwin":
+        return "macos"
+    return "windows"
+
+
+def _apply_platform_overrides(raw: dict[str, Any]) -> tuple[dict[str, Any], str]:
+    """
+    Применить platform_overrides для windows/macos.
+
+    platform_profile:
+    - auto (по умолчанию): выбрать по текущей ОС
+    - windows/macos: выбрать явно
+    """
+    selected_profile = _normalize_platform_profile(str(raw.get("platform_profile", "auto")))
+    effective_profile = _current_platform_profile() if selected_profile == "auto" else selected_profile
+    overrides = raw.get("platform_overrides")
+    if overrides is None:
+        return dict(raw), effective_profile
+    if not isinstance(overrides, dict):
+        raise ValueError("platform_overrides должен быть объектом.")
+    profile_override = overrides.get(effective_profile)
+    if profile_override is None:
+        return dict(raw), effective_profile
+    if not isinstance(profile_override, dict):
+        raise ValueError(f"platform_overrides.{effective_profile} должен быть объектом.")
+    return _deep_merge_dicts(dict(raw), profile_override), effective_profile
+
+
 def _parse_fonts(raw: dict[str, Any]) -> FontConfig:
     _require_keys(raw, ("regular_font_name", "bold_font_name", "regular_font_path", "bold_font_path"), "fonts")
     return FontConfig(
@@ -73,6 +149,86 @@ def _parse_qr_content(raw: dict[str, Any]) -> QRContentConfig:
     if mode not in ("promo_code", "template"):
         raise ValueError("qr_content.mode должен быть 'promo_code' или 'template'.")
     return QRContentConfig(mode=mode, template=str(raw["template"]))
+
+
+def _parse_code_render(raw: dict[str, Any] | None) -> CodeRenderConfig:
+    """
+    Настройки рендера кода на купоне.
+
+    По умолчанию остаётся QR для обратной совместимости.
+    """
+    d: dict[str, Any] = dict(raw) if raw else {}
+    defaults: dict[str, Any] = {
+        "kind": "qr",
+        "barcode_type": "code128",
+        "barcode_module_width_mm": 0.35,
+        "barcode_module_height_mm": 16.0,
+        "barcode_quiet_zone_mm": 1.5,
+        "barcode_write_text": False,
+        "barcode_rotation_deg": 0,
+    }
+    for k, v in defaults.items():
+        if k not in d:
+            d[k] = v
+    kind = str(d["kind"]).strip().lower()
+    if kind not in ("qr", "barcode"):
+        raise ValueError("code_render.kind должен быть 'qr' или 'barcode'.")
+    barcode_type_raw = str(d["barcode_type"]).strip().lower()
+    barcode_type = BARCODE_TYPE_ALIASES.get(barcode_type_raw)
+    if barcode_type is None:
+        supported = ", ".join(sorted(set(BARCODE_TYPE_ALIASES.values())))
+        raise ValueError(f"code_render.barcode_type: поддерживаются только {supported}.")
+    module_w = float(d["barcode_module_width_mm"])
+    module_h = float(d["barcode_module_height_mm"])
+    quiet_zone = float(d["barcode_quiet_zone_mm"])
+    if module_w <= 0:
+        raise ValueError("code_render.barcode_module_width_mm должна быть > 0.")
+    if module_h <= 0:
+        raise ValueError("code_render.barcode_module_height_mm должна быть > 0.")
+    if quiet_zone < 0:
+        raise ValueError("code_render.barcode_quiet_zone_mm не может быть отрицательной.")
+    rot = int(d["barcode_rotation_deg"])
+    if rot not in (0, 90):
+        raise ValueError("code_render.barcode_rotation_deg должен быть 0 или 90.")
+    return CodeRenderConfig(
+        kind=kind,
+        barcode_type=barcode_type,
+        barcode_module_width_mm=module_w,
+        barcode_module_height_mm=module_h,
+        barcode_quiet_zone_mm=quiet_zone,
+        barcode_write_text=bool(d["barcode_write_text"]),
+        barcode_rotation_deg=rot,
+    )
+
+
+def _parse_header_content(
+    raw: dict[str, Any] | None,
+    code_render: CodeRenderConfig,
+) -> HeaderContentConfig:
+    """Настройки правой части шапки: QR, штрихкод, картинка или пустота."""
+    d: dict[str, Any] = dict(raw) if raw else {}
+    defaults: dict[str, Any] = {
+        "kind": code_render.kind,
+        "image_path": "",
+        "image_missing_file_behavior": "skip",
+    }
+    for k, v in defaults.items():
+        if k not in d:
+            d[k] = v
+    kind = str(d["kind"]).strip().lower()
+    if kind not in ("qr", "barcode", "image", "empty"):
+        raise ValueError("header_content.kind должен быть 'qr', 'barcode', 'image' или 'empty'.")
+    behavior = str(d["image_missing_file_behavior"]).strip().lower()
+    if behavior not in ("error", "skip"):
+        raise ValueError("header_content.image_missing_file_behavior: только 'error' или 'skip'.")
+    image_path = str(d["image_path"]).strip()
+    if kind == "image" and not image_path:
+        raise ValueError("Для header_content.kind=image укажите непустой image_path.")
+    return HeaderContentConfig(
+        kind=kind,
+        image_path=image_path,
+        image_missing_file_behavior=behavior,
+    )
 
 
 def _parse_layout(raw: dict[str, Any]) -> LayoutConfig:
@@ -257,6 +413,8 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
         )
     fonts = _parse_fonts(data["fonts"])
     qr_content = _parse_qr_content(data["qr_content"])
+    code_render = _parse_code_render(data.get("code_render"))
+    header_content = _parse_header_content(data.get("header_content"), code_render)
     layout = _parse_layout(data["layout"])
     coupon_image = _parse_coupon_image(data["coupon_image"])
     pdf_style = _parse_pdf_style(data.get("pdf_style"))
@@ -288,6 +446,8 @@ def validate_and_build_config(data: dict[str, Any]) -> AppConfig:
         log_level=str(data["log_level"]),
         fonts=fonts,
         qr_content=qr_content,
+        code_render=code_render,
+        header_content=header_content,
         layout=layout,
         coupon_image=coupon_image,
         pdf_style=pdf_style,
@@ -311,7 +471,9 @@ def load_config(path: Path) -> AppConfig:
     if not isinstance(raw, dict):
         raise ValueError("Корень config.json должен быть объектом.")
     try:
-        cfg = validate_and_build_config(raw)
+        prepared, effective_profile = _apply_platform_overrides(raw)
+        logger.info("Профиль конфигурации платформы: %s", effective_profile)
+        cfg = validate_and_build_config(prepared)
     except Exception as e:
         logger.error("Ошибка валидации конфигурации: %s", e)
         raise

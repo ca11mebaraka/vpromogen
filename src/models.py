@@ -24,6 +24,28 @@ class QRContentConfig:
 
 
 @dataclass(frozen=True)
+class CodeRenderConfig:
+    """Параметры отрисовки машиночитаемого кода (QR или штрихкод)."""
+
+    kind: str
+    barcode_type: str
+    barcode_module_width_mm: float
+    barcode_module_height_mm: float
+    barcode_quiet_zone_mm: float
+    barcode_write_text: bool
+    barcode_rotation_deg: int
+
+
+@dataclass(frozen=True)
+class HeaderContentConfig:
+    """Что рисовать в правой части верхнего блока купона."""
+
+    kind: str
+    image_path: str
+    image_missing_file_behavior: str
+
+
+@dataclass(frozen=True)
 class LayoutConfig:
     """Геометрия нижнего блока купона (мм и пункты шрифта)."""
 
@@ -123,6 +145,8 @@ class AppConfig:
     log_level: str
     fonts: FontConfig
     qr_content: QRContentConfig
+    code_render: CodeRenderConfig
+    header_content: HeaderContentConfig
     layout: LayoutConfig
     coupon_image: CouponImageConfig
     pdf_style: PdfStyleConfig

@@ -146,6 +146,109 @@ def _make_qr_image_accent(
     return qr.make_image(fill_color=fill_rgb, back_color="white").convert("RGB")
 
 
+def _make_barcode_image(
+    payload: str,
+    barcode_type: str,
+    module_width_mm: float,
+    module_height_mm: float,
+    quiet_zone_mm: float,
+    write_text: bool,
+) -> PILImage.Image:
+    """Code128 (и другие форматы python-barcode) как PIL.Image."""
+    try:
+        import barcode
+        from barcode.writer import ImageWriter
+    except ImportError as e:
+        raise RuntimeError(
+            "Для режима code_render.kind=barcode установите зависимость python-barcode."
+        ) from e
+    options = {
+        "module_width": module_width_mm,
+        "module_height": module_height_mm,
+        "quiet_zone": quiet_zone_mm,
+        "write_text": write_text,
+        "font_size": 9,
+        "text_distance": 1,
+        "background": "white",
+        "foreground": "black",
+        "dpi": 300,
+    }
+    try:
+        barcode_cls = barcode.get_barcode_class(barcode_type)
+        value = payload if payload else " "
+        code_obj = barcode_cls(value, writer=ImageWriter())
+        return code_obj.render(writer_options=options).convert("RGB")
+    except Exception as e:
+        raise ValueError(
+            f"Не удалось сгенерировать штрихкод формата {barcode_type!r} "
+            f"для значения {payload!r}. Проверьте, что значение подходит под выбранный формат."
+        ) from e
+
+
+def _apply_barcode_rotation(image: PILImage.Image, rotation_deg: int) -> PILImage.Image:
+    if rotation_deg == 0:
+        return image
+    if rotation_deg == 90:
+        return image.rotate(90, expand=True)
+    raise ValueError("barcode rotation должен быть 0 или 90.")
+
+
+def _make_machine_code_image(
+    config: AppConfig,
+    payload: str,
+    kind: str,
+    box_size: int,
+    accent_hex: str,
+    use_accent_for_qr: bool,
+) -> PILImage.Image:
+    if kind == "barcode":
+        barcode_image = _make_barcode_image(
+            payload=payload,
+            barcode_type=config.code_render.barcode_type,
+            module_width_mm=config.code_render.barcode_module_width_mm,
+            module_height_mm=config.code_render.barcode_module_height_mm,
+            quiet_zone_mm=config.code_render.barcode_quiet_zone_mm,
+            write_text=config.code_render.barcode_write_text,
+        )
+        return _apply_barcode_rotation(
+            barcode_image,
+            config.code_render.barcode_rotation_deg,
+        )
+    if use_accent_for_qr:
+        return _make_qr_image_accent(payload, box_size, config.qr_border, accent_hex)
+    return _make_qr_image_bw(payload, box_size, config.qr_border)
+
+
+def _machine_code_draw_size_mm(
+    kind: str,
+    image: PILImage.Image,
+    max_width_mm: float,
+    max_height_mm: float,
+) -> tuple[float, float]:
+    """Размер отрисовки: QR остаётся квадратным, штрихкод сохраняет пропорции."""
+    if kind == "barcode":
+        return compute_scaled_dimensions(
+            image.width,
+            image.height,
+            max_width_mm,
+            max_height_mm,
+        )
+    side = min(max_width_mm, max_height_mm)
+    return side, side
+
+
+def _load_header_content_image(config: AppConfig) -> PILImage.Image | None:
+    path = Path(config.header_content.image_path)
+    if not path.is_file():
+        msg = f"Файл изображения для header_content не найден: {path}"
+        if config.header_content.image_missing_file_behavior == "error":
+            logger.error(msg)
+            raise FileNotFoundError(msg)
+        logger.warning("%s; изображение в шапке пропущено.", msg)
+        return None
+    return PILImage.open(path).convert("RGBA")
+
+
 def _resolve_header_left_image_path(config: AppConfig) -> Path | None:
     st = config.pdf_style
     if st.header_logo_image_path and Path(st.header_logo_image_path).is_file():
@@ -225,36 +328,59 @@ def draw_single_coupon(
 
     first_code = coupon.promo_codes[0] if coupon.promo_codes else config.promo_code_prefix + "X"
     header_payload = build_qr_payload(config, coupon, first_code)
-    if config.add_qr:
-        if st.header_qr_accent_color:
-            pil_h = _make_qr_image_accent(
-                header_payload,
-                max(2, config.qr_box_size),
-                config.qr_border,
-                st.accent_color_hex,
-            )
-        else:
-            pil_h = _make_qr_image_bw(
-                header_payload,
-                max(2, config.qr_box_size),
-                config.qr_border,
-            )
+    header_kind = config.header_content.kind
+    if header_kind in ("qr", "barcode") and config.add_qr:
+        pil_h = _make_machine_code_image(
+            config=config,
+            payload=header_payload,
+            kind=header_kind,
+            box_size=max(2, config.qr_box_size),
+            accent_hex=st.accent_color_hex,
+            use_accent_for_qr=st.header_qr_accent_color,
+        )
         bio = io.BytesIO()
         pil_h.save(bio, format="PNG")
         bio.seek(0)
-        hq_mm = min(st.header_qr_size_mm, col_right_w - 2.0, header_h - 4.0)
-        hq_pt = mm_to_pt(hq_mm)
-        rx = x_right + (col_right_w - hq_mm) / 2.0
-        ry = header_mid_y - hq_mm / 2.0
+        hq_w_mm, hq_h_mm = _machine_code_draw_size_mm(
+            header_kind,
+            pil_h,
+            min(st.header_qr_size_mm, col_right_w - 2.0),
+            min(st.header_qr_size_mm, header_h - 4.0),
+        )
+        rx = x_right + (col_right_w - hq_w_mm) / 2.0
+        ry = header_mid_y - hq_h_mm / 2.0
         cnv.drawImage(
             ImageReader(bio),
             mm_to_pt(rx),
             mm_to_pt(ry),
-            width=hq_pt,
-            height=hq_pt,
+            width=mm_to_pt(hq_w_mm),
+            height=mm_to_pt(hq_h_mm),
             preserveAspectRatio=True,
             mask="auto",
         )
+    elif header_kind == "image":
+        pil_h = _load_header_content_image(config)
+        if pil_h is not None:
+            bio = io.BytesIO()
+            pil_h.save(bio, format="PNG")
+            bio.seek(0)
+            hq_w_mm, hq_h_mm = compute_scaled_dimensions(
+                pil_h.width,
+                pil_h.height,
+                min(st.header_qr_size_mm, col_right_w - 2.0),
+                min(st.header_qr_size_mm, header_h - 4.0),
+            )
+            rx = x_right + (col_right_w - hq_w_mm) / 2.0
+            ry = header_mid_y - hq_h_mm / 2.0
+            cnv.drawImage(
+                ImageReader(bio),
+                mm_to_pt(rx),
+                mm_to_pt(ry),
+                width=mm_to_pt(hq_w_mm),
+                height=mm_to_pt(hq_h_mm),
+                preserveAspectRatio=True,
+                mask="auto",
+            )
 
     if not st.header_image_full_width:
         if header_left_image is not None and img_path is not None:
@@ -326,15 +452,36 @@ def draw_single_coupon(
         x1 = x0 + section_w
         cx = (x0 + x1) / 2.0
 
+        code_max_h_mm = max(8.0, tear_h - h_orange - 12.0 - reserve_sub_mm)
         qr_mm = min(
             config.layout.qr_max_size_mm,
             section_w - 2 * margin,
-            tear_h - h_orange - 12.0 - reserve_sub_mm,
+            code_max_h_mm,
         )
         qr_mm = max(8.0, qr_mm)
         qr_top = terms_bottom - margin
-        qr_bottom = qr_top - qr_mm
+        draw_code_w_mm = qr_mm
+        draw_code_h_mm = qr_mm
 
+        code_image: PILImage.Image | None = None
+        if config.add_qr:
+            payload = build_qr_payload(config, coupon, code)
+            code_image = _make_machine_code_image(
+                config=config,
+                payload=payload,
+                kind=config.code_render.kind,
+                box_size=qr_box,
+                accent_hex=st.accent_color_hex,
+                use_accent_for_qr=False,
+            )
+            draw_code_w_mm, draw_code_h_mm = _machine_code_draw_size_mm(
+                config.code_render.kind,
+                code_image,
+                section_w - 2 * margin,
+                code_max_h_mm,
+            )
+
+        qr_bottom = qr_top - draw_code_h_mm
         y_orange_top = base_y + h_orange
         text_zone_bottom = (
             qr_bottom - gap_qr_sub_mm - len(sub_lines) * leading_sub_mm
@@ -369,19 +516,17 @@ def draw_single_coupon(
         cnv.drawString(-pw_pt / 2.0, 0, code)
         cnv.restoreState()
 
-        if config.add_qr:
-            payload = build_qr_payload(config, coupon, code)
-            pil = _make_qr_image_bw(payload, qr_box, config.qr_border)
+        if code_image is not None:
             bio = io.BytesIO()
-            pil.save(bio, format="PNG")
+            code_image.save(bio, format="PNG")
             bio.seek(0)
-            qx = cx - qr_mm / 2.0
+            qx = cx - draw_code_w_mm / 2.0
             cnv.drawImage(
                 ImageReader(bio),
                 mm_to_pt(qx),
                 mm_to_pt(qr_bottom),
-                width=mm_to_pt(qr_mm),
-                height=mm_to_pt(qr_mm),
+                width=mm_to_pt(draw_code_w_mm),
+                height=mm_to_pt(draw_code_h_mm),
                 preserveAspectRatio=True,
                 mask="auto",
             )

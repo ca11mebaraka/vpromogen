@@ -11,9 +11,9 @@
   "total_promo_codes": 20000,
   "total_coupons": 2000,
   "promo_codes_per_coupon": 10,
-  "promo_code_prefix": "SJR",
+  "promo_code_prefix": "",
   "promo_code_length": 3,
-  "code_alphabet": "23456789ABCDEFGHJKLMNPQRSTUVWXYZ",
+  "code_alphabet": "23456789",
   "coupon_prefix": "A",
   "output_dir": "output",
   "excel_filename": "registry_promocodes.xlsx",
@@ -34,9 +34,48 @@
     "regular_font_path": "C:\\Windows\\Fonts\\arial.ttf",
     "bold_font_path": "C:\\Windows\\Fonts\\arialbd.ttf"
   },
+  "platform_profile": "auto",
+  "platform_overrides": {
+    "windows": {
+      "fonts": {
+        "regular_font_name": "CouponRegular",
+        "bold_font_name": "CouponBold",
+        "regular_font_path": "C:\\Windows\\Fonts\\arial.ttf",
+        "bold_font_path": "C:\\Windows\\Fonts\\arialbd.ttf"
+      }
+    },
+    "macos": {
+      "fonts": {
+        "regular_font_name": "CouponRegularMac",
+        "bold_font_name": "CouponBoldMac",
+        "regular_font_path": "/System/Library/Fonts/Supplemental/Arial.ttf",
+        "bold_font_path": "/System/Library/Fonts/Supplemental/Arial Bold.ttf"
+      },
+      "coupon_image": {
+        "file_path": "assets/sej-text.png"
+      },
+      "promo_codes_source": {
+        "file_path": "assets/promo_codes_SJR_20000_no_ambiguous.xlsx"
+      }
+    }
+  },
   "qr_content": {
-    "mode": "template",
-    "template": "https://polza.ru/catalog/sedzharo-rastvor-p-k-vvedeniya-2-5-mg-doza-shprits-ruchka-2-4-ml-igla-4-sht-1-sht_69271/"
+    "mode": "promo_code",
+    "template": "{promo_code}"
+  },
+  "code_render": {
+    "kind": "barcode",
+    "barcode_type": "code128",
+    "barcode_module_width_mm": 0.35,
+    "barcode_module_height_mm": 20.0,
+    "barcode_quiet_zone_mm": 1.5,
+    "barcode_write_text": false,
+    "barcode_rotation_deg": 0
+  },
+  "header_content": {
+    "kind": "empty",
+    "image_path": "assets/sej-text.png",
+    "image_missing_file_behavior": "skip"
   },
   "layout": {
     "promo_text_rotation": 0,
@@ -86,7 +125,7 @@
     "tear_below_qr_leading_pt": 8
   },
   "promo_codes_source": {
-    "mode": "file",
+    "mode": "generate",
     "file_path": "assets\\promo_codes_SJR_20000_no_ambiguous.xlsx",
     "sheet_name": "",
     "column": 1,
